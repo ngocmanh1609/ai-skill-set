@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Count working days (Mon–Fri) from FROM to TO, both inclusive, and print the number.
-# Used to scale capacity to what's left of a sprint.
+# Used to get a sprint's length from its start and end dates.
 #
 # Usage: workdays.sh [FROM] TO      dates as YYYY-MM-DD; FROM defaults to today
 #

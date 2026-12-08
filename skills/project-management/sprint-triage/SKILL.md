@@ -1,204 +1,162 @@
 ---
 name: sprint-triage
 description: >
-  Triages a sprint in the team's issue tracker (Shortcut, Jira, or any tracker with an
-  adapter): summarizes To Do and Backlog stories, checks each one against a Definition of
-  Ready (API fields in the API contract, current design, required translations, blockers
-  and link direction, unanswered PM questions, scope already built in code), flags
-  concerns for the PM, and suggests owners from git history, current load, and
-  availability. Mid-sprint, it triages only the stories added or changed since the last
-  run, keeps existing owners, and reports whether the new work fits the days left. The
-  report ends with the suggested owners and the change list built from them. After
-  explicit approval it applies owner and state changes (and story comments only when the
-  user asks for them), then re-fetches to verify. Keeps a per-project config of tools and team, and offers to
-  create it on first use.
+  Triages a sprint from the team lead's view, in Shortcut, Jira, or any tracker with an
+  adapter. Checks each story in the Backlog and To Do columns (or the columns the user
+  names) for readiness against its comments, the spec, the Figma frames, the API docs, and
+  the code, and cross-checks the stories against each other so two stories never ask for
+  conflicting behaviour. Gives each story Ready, Not ready, or Needs recheck and reports
+  them in the board's own order. Drafts one comment per story for the PM (move to To Do,
+  push back to Backlog, or questions to recheck) and posts them only after approval. Unless
+  the user asks for a readiness-only pre-check, it also asks who is available, picks the
+  best developer for each ready story, and after approval assigns them and moves those
+  stories to To Do.
 when_to_use: >
-  Use whenever the user wants to walk through, review, groom, refine, or triage sprint,
-  iteration, or backlog stories; asks what is ready or who should take which story;
-  prepares for sprint planning; says the PM added or changed stories mid-sprint; or wants
-  sprint tasks assigned to the team, even without the word "triage".
-argument-hint: "[sprint] [columns] | new | full | setup"
+  Use whenever the user wants to triage, pre-check, review, groom, or walk through a sprint,
+  iteration, or backlog; asks which tasks are ready to implement, blocked, or conflicting;
+  wants readiness comments or questions for the PM on the tickets; asks who should take
+  which story; prepares for sprint planning; or wants to see how work is spread across the
+  team, even without the word "triage".
+argument-hint: "[sprint name or number] [pre-check] [columns | all] | setup"
 allowed-tools: >-
   Bash(${CLAUDE_SKILL_DIR}/scripts/*) Bash(git log *) Bash(git remote *) Bash(git rev-parse *)
-  Bash(git check-ignore *) Bash(gh auth status*) Bash(gh pr list *) Bash(gh pr view *)
-  Bash(glab auth status*) Bash(glab mr list *) Bash(glab mr view *)
-  mcp__shortcut__iterations-search mcp__shortcut__iterations-get-stories
-  mcp__shortcut__stories-get-by-id mcp__shortcut__stories-get-history
-  mcp__shortcut__stories-search mcp__shortcut__users-get-current
+  Bash(git check-ignore *) Bash(git show *) Bash(git grep *) Bash(jq *)
+  mcp__shortcut__get_whoami mcp__shortcut__search_iterations mcp__shortcut__get_iteration
+  mcp__shortcut__list_iteration_stories mcp__shortcut__get_story
+  mcp__shortcut__list_story_comments mcp__shortcut__search_stories
+  mcp__shortcut__list_epic_stories
+  mcp__figma__create_session mcp__figma__get_screenshot mcp__figma__get_metadata
 ---
 
 # Sprint triage
 
-Turns a sprint's stories into three things: a readiness verdict per story, concerns
-worth raising with the PM, and a suggested owner plan. Then it applies only the tracker
-changes the user approves.
+Answers what a team lead needs to know about a sprint: which stories a developer can start,
+what is stopping the others, which stories conflict with each other, and, when asked, who
+should take the ready ones and how the work is spread.
 
-The skill works with any tracker and code host that has an adapter:
+## Arguments
 
-| Kind | Adapter file | Status |
-|---|---|---|
-| Tracker: Shortcut | [adapters/tracker-shortcut.md](adapters/tracker-shortcut.md) | complete |
-| Tracker: Jira | [adapters/tracker-jira.md](adapters/tracker-jira.md) | outline; tool names found at setup |
-| Code host: GitHub | [adapters/host-github.md](adapters/host-github.md) | complete |
-| Code host: GitLab | [adapters/host-gitlab.md](adapters/host-gitlab.md) | outline |
+All optional. The user may also write them in plain words ("pre-check sprint 22's backlog").
 
-The steps below use operation IDs (T1–T9 for the tracker, H1–H3 for the code host),
-defined in [adapters/_contract.md](adapters/_contract.md). Read only the two adapters the
-project uses. To add a tool, write a new adapter from the contract. Nothing else changes.
+- **Sprint:** a name or number. Default: the sprint whose dates contain today.
+- **`pre-check`:** readiness only. Also when the user says "do not suggest owner" or "just
+  check readiness". It skips the steps marked *(full triage)*: no availability question, no
+  owners, no column moves; the comments ask the PM to move stories. Without it, the run is a
+  **full triage**: every step, including asking who is available, suggesting an owner for
+  each Ready story, and, after approval, assigning them and moving them to the ready column.
+- **Columns:** default: the `backlog` and `ready` columns in `tracker.states` (Backlog and
+  To Do in Shortcut). The backlog column holds stories not ready to develop yet, and the
+  ready column holds stories ready to start, so those are the ones a triage judges. Name
+  other columns to check those instead, or `all` for every column.
+- **`setup`:** create or redo the config (step 1).
 
-The work splits into a **read-only half** (steps 1–4) and a **write half** (steps 5–6).
-Tracker writes are visible to the whole team, notify people, and are made under the user's
-account. So nothing is written until the user has seen the exact change list and approved
-it. Write tools are left out of `allowed-tools` on purpose, so each one still asks for permission.
+Nothing changes in the tracker until the user approves the exact change list or comment text.
 
-## Modes
+## 1. Config
 
-| Mode | When | What it covers |
-|---|---|---|
-| **Start** | no report exists for this sprint yet, or `$ARGUMENTS` has `full` | every story in the requested columns (default: ready + backlog) |
-| **Mid-sprint** | a report for this sprint exists, or `$ARGUMENTS` has `new` | only stories added, removed, or reopened since that report, in any state; existing owners kept; a check that new work fits the days left |
+Read `<project root>/.claude/sprint-triage.yml`. If it is missing, or the argument is
+`setup`, follow [references/setup.md](references/setup.md). Then read
+`adapters/tracker-<type>.md`. Steps below use its operation IDs (T1–T9). The health check
+in setup.md runs every time.
 
-Mid-sprint mode changes steps 1, 2 and 4 as described in
-[references/mid-sprint.md](references/mid-sprint.md). Read it when that mode applies.
+## 2. Sprint and people
 
-`$ARGUMENTS` may also name a sprint ("Sprint 19", "next sprint") or columns. `setup`
-re-runs the config setup.
+- **Sprint length:** find the sprint with **T1**: the one the user named, otherwise the one
+  whose dates contain today. Take its start and end dates from the tracker and get working
+  days with `scripts/workdays.sh <start> <end>`. Don't assume a length, because sprints
+  here have varied.
+- **Who is available** *(full triage)*: always ask with `AskUserQuestion`, on every run,
+  listing every person in `team.members` (including anyone the config marks as 0). People
+  change between sprints, so neither the config nor an earlier run counts as an answer.
+  Only a statement in the current request does. The tool allows 4 options per question, so
+  split larger teams across two questions. Let the user give partial availability through
+  "Other" ("Don half", "Chuu away from Wednesday"). Use `capacity` only as a hint in the
+  option's text.
 
-Copy this checklist into the conversation and tick it off as you go:
+## 3. Collect
 
-```
-Sprint triage:
-- [ ] 0 Config: loaded (or created), health check passed
-- [ ] 1 Scope: sprint resolved, mode chosen (start / mid-sprint), availability known
-- [ ] 2 Collect: stories, blockers, load, expertise, API, open changes, code overlap
-- [ ] 3 Assess: readiness verdict + evidence per story
-- [ ] 4 Propose: owners and order (+ fit check mid-sprint); report + snapshot saved
-- [ ] 5 Approve: user picked the exact changes
-- [ ] 6 Apply + verify: writes done, re-fetched, change log + new snapshot saved
-```
+- **Scope:** the columns from the arguments, by default `backlog` and `ready`. With `all`,
+  Done stories are only counted.
+- **T2**: every story of the team in the sprint, not archived. Sort the ones in scope in
+  **board order**: columns in the order `tracker.states` lists them, then each column top
+  to bottom as the board shows it (T2 says how). Number them 1..N in that order. The user
+  reviews the report against the board from top to bottom, so every table and every comment
+  list keeps this order.
+- **T3** for each story in scope, including all its comments. Run them in parallel.
+- Fetch the state and owner of every story they link to, including other teams' API and
+  design stories. For a design story, also read its last comments: they often link the
+  final frames, which can sit on a different Figma page than the one the story links.
+- **Spec:** read every rule the story cites (BR-, EC-, OQ- numbers) in the spec it names.
+  Read specs from the related repo's remote default branch (`git show origin/<branch>:<path>`
+  after a fetch), because a local checkout can be stale.
+- **Figma:** screenshot every frame the story links, and the final frames its design story
+  points to. Figma is the source of truth for UI, so compare what the frame shows with what
+  the story says.
 
-## 0. Config
+## 4. Readiness
 
-Read `<project root>/.claude/sprint-triage.yml`. If it's missing (or the argument is
-`setup`), follow the setup flow in [references/setup.md](references/setup.md). It detects
-the tools, asks the user about the rest, and saves the config after they agree. Then run
-the health check from the same file. Every later step takes its IDs, people, states, and
-paths from this config, so never hard-code them.
+Check every story in scope with
+[references/readiness-checklist.md](references/readiness-checklist.md). The verdict is
+**Ready**, **Not ready**, or **Needs recheck**. An open question always means Not ready.
 
-## 1. Scope
+## 5. Cross-check the stories
 
-- Find the sprint with **T1**: the current one, or the next one when the user is preparing planning.
-- Choose the mode. Look in `reports_dir` for reports of this sprint: their snapshot block
-  has `sprint: <id>`. See the Modes table above.
-- Availability: start from `team.members[].capacity`. If the user hasn't said who is away
-  this sprint, ask once with `AskUserQuestion` (multi-select over the members). Capacity
-  drives every later pick, so asking is cheaper than guessing.
-- Start mode: if `reports_dir` has a report for the previous sprint, read its "Ask the PM"
-  list. Questions that still have no answer carry over as concerns.
+After every story has its own verdict, compare the stories with each other (section 8 of
+the checklist). Two stories can each pass alone and still be impossible to ship together:
+one takes a value from one API field, the other from another; one shows the current deal,
+the other the next one. A conflict goes on both stories, names the other one, and asks for
+one answer that settles both.
 
-## 2. Collect: one parallel batch, then follow-ups
+## 6. Developers *(full triage)*
 
-In one turn of parallel calls:
-- **T2** for the sprint. From it, take:
-  - **Scope:**
-    - Start mode: the team's non-archived stories in the requested states.
-    - Mid-sprint mode: the diff against the snapshot, in every state.
-  - **Load:** everything team members own that isn't `done`, **including owned stories
-    still in `ready`**. Mid-sprint, that is most of the committed work.
-  - **Cross-team dependencies:** other teams' stories in the same sprint.
-- **T3** for every in-scope story, using the adapter's cheap form first.
-- `scripts/expertise.sh --repo <root> --area <each code.areas glob>`, plus one `--alias
-  <email>=<name>` per member and "other" email, and one `--skip <email>` per
-  `team.skip_git_emails` entry. Add `--id-pattern <tracker.story_id_pattern>`.
+For Ready stories with no owner, follow
+[references/assignment-guide.md](references/assignment-guide.md): group by feature, find
+who knows each feature from related tracker work and the code, and give each feature to one
+available developer. Keep owners the team already chose.
 
-Then, in parallel, follow what those results point to:
-- **T3** (full form, where the adapter says it's needed) for blockers, related stories
-  outside the scope, and stories whose links or comment dates matter.
-- The API contract check. For `api_contract.type: openapi`, run
-  `scripts/openapi_fields.sh "<url>" schema.field ...` for the fields each integration
-  story lists. Get the URL from `url_from` / `url_env` / `url`, and never print it.
-- **H1** on `code_host.related_repos` for open changes to the specs the stories cite.
-- Grep `code.model_paths` and the code for each story's key fields and widgets, to see
-  whether the scope is already built.
+## 7. Report
 
-## 3. Assess
+Write it with [references/report-template.md](references/report-template.md). Show the
+whole report in the conversation and save a copy to
+`<reports_dir>/<sprint id>-<YYYY-MM-DD>.md`. If the user's instructions ask for a
+plain-language pass (e.g. the `plain-english` skill), apply it first, to the report and to
+any comment drafts. At the end, offer to draft the PM comments.
 
-Run every in-scope story through
-[references/readiness-checklist.md](references/readiness-checklist.md) and give a verdict:
-**Ready**, **Ready once …**, or **Not ready**. Two rules catch most surprises:
+## 8. Corrections
 
-- The **newest PM comment beats the description.** "On hold", "design changed", and
-  "I'll update the ticket" turn a planned story into Not ready.
-- **Verify the claim, not the label.** A story marked blocked may be unblocked in code.
-  An API story marked done may not have its fields in the contract. A story may already
-  be built by another story that is in QA.
+The user's verdict on a story overrides the checklist. When the user answers one of the
+open questions ("we decided to crop on the phone"), it stops being a question: write it as
+a decision in the report and in that story's comment, and ask the PM to record it. Update
+the report (in full triage, also choose developers for any story that became Ready and
+recount the tasks and averages) and show the whole report again.
 
-Split concerns into **Ask the PM** (needs a decision, with the exact question) and
-**Smaller issues**. Attach evidence to each one.
+## 9. PM comments
 
-## 4. Propose
+When the user asks for comments on the tickets:
 
-Suggest owners with [references/assignment-guide.md](references/assignment-guide.md):
-readiness first, then capacity, then affinity. Keep stories that share a screen with one
-person. Give each person one "now" story, and give one line of evidence per pick.
-Mid-sprint: keep existing owners, and run the fit check from
-[references/mid-sprint.md](references/mid-sprint.md) before suggesting owners.
+1. Draft one comment per story in the format in the report template, in board order, in
+   the report's "Comments to post" section. The user may give the verdict per story
+   ("ready: 80476, 81519; not ready: 81542"); follow it, and use the findings for the reasons.
+2. Show every draft in full in the conversation. Comments appear under the user's name and
+   notify the PM, so the user must see the exact text. When they edit a draft or answer a
+   question, apply it and show the changed drafts again.
+3. Post only after the user approves the drafts; a message like "post all 9" is that
+   approval. Post the first one alone with **T6** and check that the mention reached the PM.
+   Then post the rest in parallel.
+4. Add each comment's ID or link to the saved report.
 
-Write the report with [references/report-template.md](references/report-template.md).
-The report has two parts the user acts on: the **story concerns** (questions for the
-PM about specific stories) and the **suggested owners**. The owner section comes last,
-with the numbered change list built from it. Capacity, fit, and what could move out of
-the sprint are information for the user. They stay in the report body and never become
-a tracker comment.
+## 10. Apply after approval *(full triage)*
 
-The report always ends with a **snapshot block**: every team story in the sprint, with its state
-and owners. The next mid-sprint run compares against it, so don't skip it on a read-only
-run. Save the report to `<reports_dir>/<sprint id>-<YYYY-MM-DD>.md` (add `-mid` in
-mid-sprint mode). If the user's instructions ask for a plain-language pass (e.g. the
-`plain-english` skill), apply it before showing the report.
+Tracker writes notify people and appear under the user's name, so ask first
+(`AskUserQuestion`), unless their message already approves the change list. Then:
 
-## 5. Approve
+- Assign each suggested owner with **T4**.
+- Move each story you just assigned to `ready` with **T5**, if it is still in `backlog`.
+  Leave stories that are already in `ready` or later, and stories that already had an owner.
+- Don't edit descriptions, estimates, or priorities, and don't move stories out of the
+  sprint, unless the user says so.
 
-Use the change list at the end of the report: one line per tracker operation (story,
-field, current value → new value), grouped as owners and state moves. Then ask the user
-which changes to apply (`AskUserQuestion`, multi-select by group). If the user already
-said exactly what to apply, their message is the approval: restate the list and go ahead.
+Afterwards, re-fetch the changed stories, confirm each change took effect, and add the
+result to the saved report.
 
-A new owner on a **Ready** story in `backlog` comes with its `backlog → ready` move.
-Both go on the same line of the change list, and they are applied together (see
-[references/assignment-guide.md](references/assignment-guide.md), section 1). If the
-user approves the owner, the move is approved too, unless they say otherwise.
-
-Comments are not part of the default change list. Draft a story comment only when the
-user asks to send a story concern to the PM, and show its full text before posting.
-
-Watch for these before applying:
-- **Moving a Not-ready story to `ready`.** The ready column tells the team "start this".
-  If the user asks for it, do it, but put what still blocks the story in the change log.
-- **How the tracker handles owners (T4).** Some trackers replace the whole owner list;
-  others allow one assignee. Follow the adapter's rules so nobody is dropped by accident.
-- **Comments, when the user asks for them:** one per story, about that story's concern
-  only. Mention the scope owner so they get notified (**T6**). Say what you saw, why it
-  matters, and the exact ask. Apply the user's plain-language rule to the text, if they
-  have one. Never draft a comment about sprint capacity, overload, or which stories could
-  move out. That stays in the report.
-- Don't edit descriptions, links, estimates, or priorities unless the user asks. The PM
-  owns story content, so list the ask under story concerns instead. Don't move stories
-  out of the sprint unless the user asks.
-
-## 6. Apply and verify
-
-- Send all approved writes in one parallel batch (**T4**, **T5**, **T6**).
-- Re-fetch with **T2** (and **T3** where comments matter). Compare every changed story
-  against the approved list.
-- Report with the change-log format from the report template: what changed, what was
-  verified, comment links, what was proposed but not applied, and caveats that still
-  apply. Append the change log to the saved report, and **replace its snapshot block**
-  with the state after the changes.
-
-## Timing
-
-Triage works best 1–2 days **before** sprint planning. That leaves the PM time to answer
-questions, fix links, and update descriptions before anyone pulls a story. Run on day 1 of
-a sprint, the same questions block work instead. Run mid-sprint mode whenever the PM adds
-stories, before anyone starts them.
+Never print the API docs URL. It can carry credentials.

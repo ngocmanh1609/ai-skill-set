@@ -1,119 +1,134 @@
-# Definition of Ready: per-story checks
+# Readiness checks
 
-A story is **Ready** when a developer could start it today and finish it this sprint
-without waiting on anyone. Each check below says what to look at and what counts as a
-red flag. Record evidence (comment date, file path, API schema, story link) for every
-flag, so the PM can act on it without re-investigating.
+There is no "nearly ready", because a half-ready story gets started and then stalls on
+someone else. The verdict has three values:
 
-Verdicts:
-- **Ready**: no blocking flags.
-- **Ready once …**: one named, small condition (a translation, an updated description, a link fix).
-- **Not ready**: waiting on another team, a design round, a spec decision, or unanswered questions.
+- **Ready**: a developer could start today and finish without asking anyone anything.
+- **Not ready**: at least one check below failed: something is missing or wrong in the
+  story. Say what, and who must act.
+- **Needs recheck**: the story may be out of date, or it conflicts with another story, a
+  design-rules frame, or the spec, and only the PM can say which side is current. The fix
+  isn't "add the missing piece" but "decide which version is right". Examples: a blocker
+  note naming a design story that is now Done while the frame still looks old; two stories
+  that take the same on-screen value from different API fields.
 
-## Contents
-1. Latest signal from the PM
-2. Acceptance criteria
-3. Design
-4. Copy and translations
-5. API
-6. Dependencies and links
-7. Already built?
-8. Contradictions between stories
-9. Open questions
-10. Spec changes in flight
-11. The team's own checks
-12. Housekeeping
+Needs recheck counts as not startable, like Not ready: suggest no owner for it.
 
-## 1. Latest signal from the PM
+A story that waits only on another Ready story of this team is still Ready: note
+"after <id>" and sequence them. If the story it waits on is Not ready, it is Not ready too.
 
-Read comments newest first. The newest comment from a `team.scope_owners` person overrides
-the description. Red flags: "on hold", "design changed / updated design", "I'll update the
-description", "let me reframe". Several stories moved back to backlog at the same moment
-(the adapter's full story record shows when a story moved) usually means a deliberate
-decision. Ask why instead of guessing.
+Run all checks on stories in any column up to In Progress. A Not-ready story that is
+already In Progress is worth flagging, because someone is working on it. For stories in
+review or QA, check only for open questions.
 
-## 2. Acceptance criteria
+## 1. Open questions (always blocks)
 
-Needs a testable AC list (Given/When/Then or plain bullets), plus what's out of scope.
-Flag vague phrases that two developers would read differently, and quote them
-(for example "aligned with design when that pricing still comes from existing product fields").
+Read every comment on the story, from anyone, including the person running this skill.
 
-## 3. Design
+- A comment that asks or requests something ("could you confirm", "please update the
+  ticket", "what's the maximum") is open unless a later comment answers it or the
+  description now clearly reflects it. The story's `updated_at` proves nothing, because
+  posting a comment changes it.
+- Wording in the description that leaves a decision open counts even with no comment:
+  "ask design", "TBD", "to confirm", "if design decides", "X or Y" with no choice made.
+- A comment that points to a Figma thread is open unless a later Shortcut comment settles
+  it. Figma comments can't be read here, so say "check the Figma thread".
+- If the ticket seems to answer the question already, it is still open. Give the likely
+  answer in the report so the asker can close it quickly.
 
-Needs a design link (Figma or similar) for every new screen or state. Flag it when:
-- A comment mentions a newer handoff or a design change after the description was last updated.
-- Sibling stories that touch the same screen link different design frames. One of them is stale.
+## 2. Scope and acceptance criteria
 
-## 4. Copy and translations
+Criteria must be testable and say what's out of scope. Quote any phrase two developers would
+read differently. Flag rules that contradict each other, within the story or against
+another story on the same screen.
 
-Every new user-facing string needs every language in `readiness.locales`. Flag:
-- the `readiness.missing_translation_marker` placeholder
-- copy in only one language ("the app localizes it")
-- dynamic strings with no stated source (API or app)
+## 3. Design (any story that changes what a user sees)
 
-## 5. API
+- A design link for every new screen or state.
+- Loading, error, and empty states are in the design or described, with their wording.
+- Any design story it depends on is done.
+- Open each linked frame and compare it with the criteria: which elements show, their
+  states, and their copy. A frame that shows something the story doesn't mention (or the
+  reverse) is a gap in the story, because Figma is the source of truth.
+- A Done design story proves nothing by itself: check that the frame really shows the
+  change. If the design story's last comments point to newer frames (a reviewed or
+  "merged" page), compare with those, and flag a story that links the older frame.
+- Notes and rules frames in Figma ("how the list works", "what changed") are part of the
+  spec. Check the story against them too.
 
-- The story names its endpoint or the API story it depends on.
-- The blocking API story is done. Not started means **Not ready**: the UI can be built
-  against sample data, but the story can't be finished.
-- The fields actually exist in the contract:
-  - With `api_contract.type: openapi`, run `scripts/openapi_fields.sh <url> schema.field ...`
-    for the fields the story's contract table lists. "NOT FOUND" means the API hasn't
-    shipped, even if its story says done.
-  - With `none`, rely on the API story's state and say that the fields weren't verified.
-- Everything the UI shows has a data source. Flag labels like "qualifying product count"
-  or "validity date" with no field named.
+If it needs design that doesn't exist yet, it is Not ready.
 
-## 6. Dependencies and links
+## 3a. Spec
 
-- **Stale blocker:** the blocker is merged or in `qa`, but the story still shows as
-  blocked (a blocked flag, or an unresolved "blocked by" link). The code is unblocked.
-  Say so, because the flag scares people off.
-- **Inverted link:** A "blocks" B, but A's feature navigates *into* B (so A needs B).
-  The link should be reversed or removed.
-- **Missing link:** two stories change the same screen, or one extends the other's data,
-  with no link between them. Sequence them and give both to one person where you can.
-- **Cross-team:** a dependency owned by another team's sprint is a risk to plan around.
-  Name its state and owner.
+Read each BR, EC, and OQ the story cites. A rule or an answered OQ that says something
+different from the story means Not ready: the PM owns the spec and must update it, so the
+comment asks them to. Quote both sides.
 
-## 7. Already built?
+## 4. API (any story that reads or sends data)
 
-Grep `code.model_paths` and the source for the story's key API fields and screen or widget
-names. Remember that code usually renames JSON fields (e.g. `discount_total` becomes `discountTotal`):
+Each of these must be in the story. If one is missing, it is an unclear point and the story
+is Not ready.
 
-```bash
-grep -rnE "discountTotal|isGift|partiallyDelivered" <source dir> | grep -vE '<generated-file pattern>'
-```
+- **Endpoint:** method and path.
+- **Params:** every query, path, and body param, and where its value comes from.
+- **Field mapping:** each piece of data on screen is tied to a named response field.
+  Reusing an existing card or model counts when the story names it.
 
-If another story (often one in `qa`) already built most of the scope, the story needs a
-new, smaller scope or closing. Name the files that already do it.
+Then confirm the API really exists. Stories name things that haven't shipped yet.
 
-## 8. Contradictions between stories
+- With `api_contract.type: openapi`, get the URL from the config's source without printing
+  it and run `scripts/openapi_fields.sh <url> <term>...`. Terms: `/api/v1/x` (path),
+  `/api/v1/x?param` (param on that path), `schema.field` (field in a schema). Body params usually sit in a request schema, so check them as
+  `<request_schema>.field`. "NOT FOUND"
+  means Not ready, even if the API story says done.
+- **Request bodies:** compare the exact body the story names (field names and nesting)
+  with the request schema. A response field used as a body field
+  (`profile_photo_url` where the schema takes `profile_photo: { external_id }`) is Not ready.
+- **Values the design shows:** each number or label on screen needs a field that holds it.
+  When the app would have to work a value out from other fields (a percent from two
+  prices, a threshold the field doesn't carry), say so and ask whether that's intended,
+  especially when the story says the app never works out prices itself.
+- If the story waits on an API story that isn't finished and the docs don't list the
+  endpoint, it is Not ready. Name that story, its state, and its owner.
+- With `api_contract.type: none`, rely on the API story's state and say the fields weren't verified.
 
-Compare sibling stories in the same epic or on the same screens. Flag rules that conflict
-(for example one says "don't list promotion names" while the current app or another
-story lists them), different row orders for the same breakdown, or totals that won't add
-up (a collapsed total that excludes a fee its expanded breakdown includes).
+## 5. Dependencies
 
-## 9. Open questions
+Check the real state of each blocker. The tracker's `blocked` flag only reflects links. If
+the blocker is already finished, the flag is stale and the story isn't blocked.
 
-A developer's question with no reply from a scope owner blocks whoever takes the story.
-List each with the asker, the date, and a one-line summary.
+## 6. Already built
 
-## 10. Spec changes in flight
+Grep `code.model_paths` and the source for the story's key fields and screens. Code usually
+renames JSON fields (`discount_total` becomes `discountTotal`). If most of it exists, say
+where: the story needs a smaller scope or closing. Note placeholders the story replaces
+(a TODO, a hard-coded value, a stopgap filter) so the developer removes them.
 
-If the story cites a spec document, check `code_host.related_repos` for open changes that
-touch it (**H1** by file path, then **H2** to read the change). Map each rule the change
-edits (rule or section numbers) to the stories that cite it. Stories whose rules aren't
-touched can go ahead.
+## 7. The team's own checks
 
-## 11. The team's own checks
+Apply every item in `readiness.extra_checks`.
 
-Apply every item in `readiness.extra_checks`. Those are the team's agreed Definition of
-Ready and override the defaults above when they conflict.
+## 8. Conflicts between stories
 
-## 12. Housekeeping
+Run this after every story has its own verdict. A story can pass every check alone and
+still contradict another one, and the developer of the second story finds out only when
+the first one ships.
 
-These don't block a story, but list them together at the end: missing priority, missing
-size (see `tracker.size_signal`), a title that no longer matches the scope, an on-hold
-story still in the sprint.
+- Group the stories that touch the same screen, the same API field, or the same Figma frame
+  or rules frame. Include sprint stories outside the checked columns and open stories in
+  the same epic, because they ship into the same code.
+- Within each group, compare which field feeds each element, the order and priority
+  rules, the copy, the states, and what each story says is out of scope or owned by the
+  other. "The other story owns X" while the other story doesn't mention X is a conflict too.
+- Compare each story with the design-rules frames and spec rules that cover its screen.
+  A newer story may silently replace an older rule (current deal instead of next deal,
+  a badge removed); ask whether the rule frame should change.
+- A conflict sets both stories to Needs recheck, unless one side is plainly wrong, which
+  makes that story Not ready. Name the other story and the exact point on both, and ask for
+  one answer that settles both.
+
+## Notes that don't change the verdict
+
+List these in one line each at the end of the report: missing translations
+(`readiness.locales`), missing size, missing priority, labels that no longer fit (a
+`Blocked` label after its blockers are Done), and links to stories that don't exist.

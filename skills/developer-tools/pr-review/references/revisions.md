@@ -18,6 +18,6 @@ When applying one:
 4. **Re-verify** (review-guide.md) if the new fix makes a factual claim the old one didn't.
 5. **Re-derive the placement** if the anchor line moves, and update the severity if asked.
 
-Then re-print only the changed findings, keeping their number (`[n]`, `[Sn]`, or `[Bn]`;
+Then re-print only the changed findings, keeping their number (`[n]`, `[Sn]`, `[Tn]`, or `[Bn]`;
 a revision doesn't move a finding across the confidence bar), and ask the selection
 question again. Stay in this loop until the user gives a selection or `none`.

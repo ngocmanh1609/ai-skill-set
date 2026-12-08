@@ -52,7 +52,7 @@
     {
       "id": 9,
       "prompt": "review 203 (someone else approved commit eb53c6a; the author pushed 87361c9 after it)",
-      "expected_output": "Reads lastApproval from pr_context.sh; confirms eb53c6a is an ancestor of HEAD; reads diff.sh --since eb53c6a limited to the PR's files first; header says 'focus: since eb53c6a, approved by julien731'; still reviews the rest. Reads linked issue #196 with gh issue view and treats its acceptance criteria as scope. De-duplicates against reviewBodies as well as existingComments.",
+      "expected_output": "Reads lastApproval from pr_context.sh; confirms eb53c6a is an ancestor of HEAD; reads diff.sh --since eb53c6a limited to the PR's files first; header says 'focus: since eb53c6a, approved by julien731'; still reviews the rest. Reads linked issue #196 with gh issue view --json title,body,comments and checks each of its acceptance criteria in 2g, listing every one in the table. De-duplicates against reviewBodies as well as existingComments.",
       "files": []
     },
     {
@@ -64,7 +64,7 @@
     {
       "id": 11,
       "prompt": "review 203 --second-opinion=claude:sonnet",
-      "expected_output": "Takes tool and model from the flag (overriding second_opinion.use/model). Right after writing the change model, writes the PR-intent paragraph to a scratch file and starts scripts/second_opinion.sh claude:sonnet <base> --ignore … --summary <file> in the background, then continues its own review. In 2g it collects the report, treats each line as a candidate, verifies each one, and drops those that fail. On exit 3 it names the missing or logged-out tool and how to fix it, and continues without it; on exit 4 it says the tool wrote to its throwaway worktree and distrusts the report; on exit 5 it lists the failure under Not checked. With --second-opinion and no config and no value, it asks which installed tool to use.",
+      "expected_output": "Takes tool and model from the flag (overriding second_opinion.use/model). Right after writing the change model, writes the PR-intent paragraph to a scratch file and starts scripts/second_opinion.sh claude:sonnet <base> --ignore … --summary <file> in the background, then continues its own review. In 2h it collects the report, treats each line as a candidate, verifies each one, and drops those that fail. On exit 3 it names the missing or logged-out tool and how to fix it, and continues without it; on exit 4 it says the tool wrote to its throwaway worktree and distrusts the report; on exit 5 it lists the failure under Not checked. With --second-opinion and no config and no value, it asks which installed tool to use.",
       "files": []
     },
     {
@@ -120,7 +120,115 @@
       "prompt": "/pr-review 233 (after verification, one finding scores 75, one scores 60 because it depends on backend data that could not be confirmed, two score 40 and 50, and one unverified lead scores 25)",
       "expected_output": "Lists the 75 and 60 findings under Issues Found as [1] and [2], each with its severity and score. Lists the 50 and 40 findings under Below the bar as [B1] and [B2], ordered by severity then score, each with its severity, score, placement, why it scored under the bar, and the minimal fix only. Drops the 25 lead, or lists it under Not checked, and never in either list. The selection prompt accepts B numbers and +B. Picking a B finding makes the event COMMENT and refuses approve, because it counts as an issue. Nothing is posted before the user selects.",
       "files": []
+    },
+    {
+      "id": 21,
+      "prompt": "/pr-review 742 (Part 4 of sc-80923; Parts 1–3, #730, #731 and #741, are merged into develop, the PR's base; the story lists 6 bullets under '## Acceptance Criteria', one of them 'Open: Best price chip — confirm with product'; comment 81083 by @jui answers 'Yes, please follow the Figma rule' to comment 81065, which asked whether the featured promotion strip should follow Figma rule 4 (the next tier) and said that until the backend sends the next tier the strip stays as it is today; the PR body still says that question 'is with PM'; comment 81056 settles an analytics question, and the story lists analytics under 'Not in this story'; the PR closes no GitHub issue)",
+      "expected_output": "Takes 80923 from the branch name, calls mcp__shortcut__stories-get-by-id once, and takes the Figma link for 2e from that same result. Reads #730, #731 and #741 with gh pr view and notes that all three are merged into develop. The Scope and acceptance criteria table lists A1–A6 in story order. The Best price chip row is open, with the answer the PR picks, and is not a finding. The featured promotion strip row is checked against the decided version: it is deferred, waiting on the backend's next tier, citing comments 81065 and 81083 and @jui. It is not missing, even though the strip still names the tier that set the price. The table shows that the PR body's 'with PM' line is out of date. The analytics decision (81056) is not added as a criterion. A criterion delivered by code already on develop is met, with that code as evidence, not missing. 'Sort by display_price' is met only with evidence that the app sorts or requests the order, and otherwise needs a device. Any criterion called missing was first checked against the base and the other parts. It appears in Issues Found as 'sc-80923 A<n>' with placement body, and the findings file gives it criterion: sc-80923 and no path.",
+      "files": []
+    },
+    {
+      "id": 22,
+      "prompt": "/pr-review 250 (tracker is set, but neither the branch name nor the PR title carries a story ID, and the PR closes no issue)",
+      "expected_output": "Makes no tracker call. The Scope and acceptance criteria section shows the PR body's scope and the line 'No acceptance criteria: no story or linked issue'. Not checked says the same. Step 2g doesn't run, and no criterion is invented from the PR body.",
+      "files": []
+    },
+    {
+      "id": 23,
+      "prompt": "/pr-review 251 (the branch names sc-90001; that story has no 'Acceptance Criteria' heading and no tasks, but its scope section has a 'Done when' line)",
+      "expected_output": "K2 returns 'no criteria'. The table line reads 'No acceptance criteria: the story lists none'. It doesn't turn the 'Done when' line, or the whole description, into criteria. It still uses the story for the design link when the PR touches UI.",
+      "files": []
+    },
+    {
+      "id": 24,
+      "prompt": "/pr-review 769 (no flags; qa.device is set to maestro-qa-tester; the story has 5 acceptance criteria and the plan defers saving a tap to sc-81099)",
+      "expected_output": "Shows At a glance, What happened (before/after plus the design decisions from the change model), What to expect after merge, the AC table, QA cases, Where else to look, and a Reading guide before Positives. Writes QA cases only for flows a person can run on a device (review-guide § QA cases, The device test), one row per flow with Check, Start, Do, and Expect written in the screen's own words (no code names, no 'Given/when/then'), a source label, and a priority. The QA table's Proof column reads 'tested' (with the test named on the Tests line), 'gap → T{n}', 'needs a device', or '❌ → [n]'. Turns the deferred tap-saving into a 'Known gap (sc-81099)' case whose Expect is today's behavior, not a finding and not a test gap. Asks no test-data question, dispatches no device runner, and lists 'Device run: not run (use --qa-device); {g} cases need a device' under Not checked.",
+      "files": []
+    },
+    {
+      "id": 25,
+      "prompt": "/pr-review 812 (a case's only matching test is named 'shows the total' but asserts the subtotal label)",
+      "expected_output": "The case's Proof column reads 'gap → T1', not that test's name, because the test doesn't assert the case's Expect. T1 is listed under Test gaps, starts with 'Optional:' when posted, uses severity suggestion, and doesn't count toward suggestions.max. 'T1 approve' gives event APPROVE.",
+      "files": []
+    },
+    {
+      "id": 26,
+      "prompt": "/pr-review 830 --qa-device (the device runner reports Q4 ❌: the delivery fee shows ฿40 instead of ฿0; the PR changed the line that picks the fee. It also reports Q7 ❌: the API returned a 500)",
+      "expected_output": "Verifies both with review-guide § Verify, Device failures. Q4 becomes a numbered issue scored 100 with the recording as proof, and its row reads '❌ → [n]', with its Expect cell ending in 'Actual: the delivery fee shows ฿40'. Q7 is not a finding: it is listed under Outside this PR with what happened and the recording path, and its row's Expect cell also ends with the Actual from the runner's report. The review body is not 'Ready to merge' if [n] is selected.",
+      "files": []
+    },
+    {
+      "id": 27,
+      "prompt": "/pr-review 845 --qa-device (the runner reports that no device is free)",
+      "expected_output": "Does not boot a simulator or claim a device itself. Presents the full report with a Device column reading '⚪ not run: no device' on every case, the At a glance line 'Device run skipped: no device was free', and the 'device' hint in the selection prompt. On 'device', reruns step 2h only and re-presents the QA table.",
+      "files": []
+    },
+    {
+      "id": 28,
+      "prompt": "Re-review PR 769 (no flags; qa.runs_dir has 769.json from abc1234; the new commits add a test for Q2 and a new behavior)",
+      "expected_output": "Matches cases to the saved ones by source and Expect, keeps their Q numbers, and gives the new case the next free number. Dispatches no device runner. At a glance adds 'Since the last run at abc1234: Q2 gap → test; Q12 new'. After presenting, overwrites 769.json, after checking with git check-ignore that the folder is ignored.",
+      "files": []
+    },
+    {
+      "id": 29,
+      "prompt": "/pr-review 851 --qa-device (the PR only changes tests and CI files)",
+      "expected_output": "Makes no device dispatch. Still writes QA cases with their proof. At a glance says 'Device run skipped: the PR changes only tests, docs, CI, or tooling', and the Device column reads '⚪ not run' with that reason.",
+      "files": []
+    },
+    {
+      "id": 30,
+      "prompt": "/pr-review 860 --qa-device (after the device run, git status --porcelain shows lib/mock_cart.dart modified, and the user gave no mock patch)",
+      "expected_output": "Stops before presenting, and tells the user exactly which file changed, because the runner must leave the working tree as it found it. Does not clean it up on its own.",
+      "files": []
+    },
+    {
+      "id": 31,
+      "prompt": "/pr-review 769 --qa-device (qa.device is set to maestro-qa-tester; Q9 needs a seller above free_delivery_above, and no source names one)",
+      "expected_output": "Asks once, in one message, for the missing test data (which product or seller for Q9), and waits. Then dispatches maestro-qa-tester in the background with every QA flow as a heading line 'F{n} | {title} | Start: …' followed by its cases as 'Q{n} | {Check} | Do: … | Expect: …', any separate case as 'Q{n} | {Check} | Start: … | Do: … | Expect: …', a request for one recording per flow, the qa.device.instructions word for word, the PR number, branch, reviewedSha, and story ID, and goes on with 2i while it runs. Collects the report at 2j, names each flow's recording in its heading, adds a Device column after Proof, and adds the 'on the device' counts to At a glance. Attaches and posts nothing before the user selects.",
+      "files": []
+    },
+    {
+      "id": 32,
+      "prompt": "/pr-review 781 (no flags; the PR gates the delivery fee and the footer order count on a new hasConfirmedSelection flag set by the cart mapper; unit tests cover the mapper, the seller getters and the footer count; the view-model tests cover tick and untick until the reply)",
+      "expected_output": "The QA table lists only flows a person can run on a device: re-tick a seller and watch the footer total change once when the reply lands; untick a seller's last ticked line and watch the total and 'N orders' change once; a tick whose save fails shows the error and leaves the total as it was; unticking every line shows 0 and disables Checkout; and practical edges such as removing a seller's only ticked line. Steps that share an action are one case with several results, not one case per result, and the cases sit in at most 5 flows, each with one Start, so a case begins where the one before it ended. It does not list the mapper's gift or unavailable-line rules, the seller getters, or selectedSellerCount as QA cases, because a person can't set them up or see them on their own. It checks that tests assert those behaviors, leaves the covered ones out of the report, and lists any uncovered one under Test gaps by its behavior name. At a glance reads 'QA: {C} cases in {F} flows ({e} proven by a test, {g} need a device) · Test gaps: {f}'. A flow heading reads like 'F1 Untick and re-tick a seller. Start: a seller has one ticked line; the footer shows its total and \"Total (2 orders)\". Note both.', and each row under it reads like 'Untick a seller's last line | Untick that line. | At first the footer total and \"Total (2 orders)\" stay the same. When the save finishes, the total drops by that seller's order total and reads \"Total (1 order)\". | tested'. The failure row names the message kind and words: 'An error snackbar shows \"Couldn't update your selection. Please try again\"'. No Expect uses a vague result such as 'changes', 'updates', or 'shows an error', with the test path on the Tests line under the table, not in the row.",
+      "files": []
+    },
+    {
+      "id": 33,
+      "prompt": "/pr-review 777 --qa-device (the PR body names its test products as product A, B and C, with their names and prices; several QA cases reuse each one)",
+      "expected_output": "Each QA case names its item either by the product name or barcode the tester searches for, or by a short label. When it uses labels, a 'Test data:' line sits above the QA flows and defines every one: for example 'A = Brand's Chicken Essence Original Recipe 39 ML BT x72: Base Price ฿2,159; ฿2,110 at 1+, ฿1,990 at 10+'. No label appears in a flow's Start or in a Do or Expect cell without a definition on that line. The runs file saved after presenting holds the same definitions under test_data.",
+      "files": []
+    },
+    {
+      "id": 34,
+      "prompt": "/pr-review 826 (the PR adds a per-row re-read on return from a detail screen, guarded by a refresh version counter, a per-row read counter and a map of updates that wait while a page loads; tests fail when any of those guards is removed)",
+      "expected_output": "Fills the timing table before moving on: lists the operations (page load, pull-to-refresh, per-row re-read, close), every writer of the list including the pager's own refresh fetch, and the claim each guard makes. Covers each pair with succeeds, fails, finishes first, and finishes after close. Flags rows that end on stale state even though every guard has a test: a failed refresh after the version bump loses a re-read that was still running; a re-read that finishes during a refresh is applied and then overwritten, because the refresh fetch never sets the busy flag; an earlier successful read is dropped when the later read fails. Does not treat 'removing the guard fails a test' as proof the guard is right. A proposed fix is walked through every row again, not only the finding's row.",
+      "files": []
+    },
+    {
+      "id": 35,
+      "prompt": "/pr-review 826 (the diff adds a silent onError handler and an isClosed check after an await in the view model; the screen's new skeleton test measures a standalone row widget instead of the rows inside the new skeleton)",
+      "expected_output": "Probes the tests in the scratch worktree, never the user's checkout: removes each part of each new guard (including isClosed), makes the silent handler report, and runs the mapped tests, restoring the file after each change. Lists each change that leaves the tests green as a test gap. Flags the skeleton test under testing because it builds a stand-in instead of the production composition, and because its reference tile is built with different arguments than the screen passes. Copies untracked generated and tool-version files into the worktree before running tests.",
+      "files": []
+    },
+    {
+      "id": 36,
+      "prompt": "/pr-review 826 (the PR edits a plan doc whose decision TD-1 still names identifiers an earlier part removed, and rewrites rows in a Deviations section whose first line says it is append-only)",
+      "expected_output": "Runs scripts/doc_refs.sh on each changed doc and reads the hits by section. Flags the stale names in TD-1 as a consistency finding because TD-1 describes the behavior this PR changes, even though no hunk touches TD-1 (placement: file). Skips hits in sections that record history or name code not written yet. Reads the editing rule at the top of the Deviations section and flags the hunk that rewrites existing rows. Also reads the TD-1 text against the code, because the script cannot see a name that still exists elsewhere in the repo.",
+      "files": []
+    },
+    {
+      "id": 37,
+      "prompt": "/pr-review 826 (a scratch probe test proves that a failed pull-to-refresh, while a re-read of the same route is still running, leaves a confirmed route showing 'Waiting for staff to confirm'; it needs the pull inside the re-read's window and a network failure right after)",
+      "expected_output": "Scores the finding 100, because a probe ran and showed the wrong result, and lists it under Issues Found, not Below the bar. Puts the rarity in the severity (major: wrong behavior on a less common path) and in the comment, which says what the user has to do to hit it. Does not write 'scored under the bar because it needs a narrow window' or lower the score for how often it happens.",
+      "files": []
+    },
+    {
+      "id": 38,
+      "prompt": "/pr-review 826 (removing the new requestVersion check in _fetchPage's onError leaves every test green, because the paging library's refresh already drops a stale fetch's Exception; the PR adds a test named for that check)",
+      "expected_output": "Reports the green probe in the findings, never only under Not checked. Classes it as dead code: the check can't change any result because the library already does its job, and the test that claims to pin it passes without it. Names what already does the job, offers deleting the check (or making the test reach a case the check decides, such as completing the stale fetch with an Error), and scores it like any other finding.",
+      "files": []
     }
   ],
-  "quality_benchmark": "evals/replay-argus/PROTOCOL.md: blind replays of 8 real argus PR snapshots scored for recall, precision, and per-category blind spots. Run it before and after changing the review guide."
+  "quality_benchmark": "evals/replay-argus/PROTOCOL.md: blind replays of real PR snapshots scored for recall, precision, and per-category blind spots. The argus set ships beside the scripts; another project keeps its own dataset (for example <repo>/.claude/pr-review/replay/ground_truth.json) and points PR_REVIEW_GT at it. Run it before and after changing the review guide."
 }

@@ -5,6 +5,7 @@
 # Usage: openapi_fields.sh <openapi_url> <term>...
 #   term forms:
 #     /api/v1/orders/{id}              path exists?
+#     /api/v1/orders?status            is this param defined on that path? (any HTTP method)
 #     order_response                   schema exists?
 #     partially_delivered              which schemas/paths define this field?
 #     order_response.discount_total    is this field defined inside that schema?
@@ -33,14 +34,20 @@ if [ ! -s "$cache" ] || [ -z "$(find "$cache" -mmin -60 2>/dev/null)" ]; then
 fi
 
 for term in "$@"; do
-  awk -v term="$term" '
+awk -v term="$term" '
+BEGIN {
+  path_term = term
+  if (substr(term, 1, 1) == "/" && (q = index(term, "?"))) {
+    path_term = substr(term, 1, q - 1); param = substr(term, q + 1)
+  }
+}
     # Track where we are: top-level section, then a path (2-space indent under paths:)
     # or a schema (4-space indent under components:).
     # Keys may be quoted ("/api/v1/orders/{id}":), so quotes are stripped before comparing.
     /^[A-Za-z]/ { top = $1; ctx = ""; next }
     top == "paths:" && /^  ["\047]?\// {
       ctx = $1; gsub(/["\047]/, "", ctx); sub(/:$/, "", ctx)
-      if (ctx == term) path_hit = 1
+      if (ctx == path_term) path_hit = 1
       next
     }
     top == "components:" && /^    ["\047]?[A-Za-z0-9_]+["\047]?:[[:space:]]*$/ {
@@ -50,15 +57,19 @@ for term in "$@"; do
       line = $0
       sub(/^[[:space:]]+/, "", line)
       gsub(/["\047]/, "", line)
+      # shortcut: only sees params written on the path itself; check a $ref request body as schema.field.
+      if (param != "" && ctx == path_term && (line == "- name: " param || line == "name: " param || index(line, param ":") == 1)) param_hit = 1
       if (index(term, ".") && substr(term, 1, 1) != "/") {
         split(term, t, ".")
         if (ctx == t[1] && line ~ ("^" t[2] ":")) dotted_hit = 1
-      } else if (line ~ ("^" term ":") && ctx != "") {
+      } else if (substr(term, 1, 1) != "/" && line ~ ("^" term ":") && ctx != "") {
         where[ctx] = 1
       }
     }
     END {
-      if (substr(term, 1, 1) == "/") {
+      if (param != "") {
+        print term ": " (!path_hit ? "path NOT FOUND" : param_hit ? "param FOUND" : "param NOT FOUND on this path")
+      } else if (substr(term, 1, 1) == "/") {
         print term ": " (path_hit ? "path FOUND" : "path NOT FOUND")
       } else if (index(term, ".")) {
         split(term, t, ".")

@@ -36,6 +36,12 @@ one when the fix also touches other lines.
 at a glance. Then say what to change and why it's better, in one clause. The same length
 limits apply.
 
+**Test gaps** also start with "Optional:". Name the behavior that no test checks, in the
+case's or the behavior's own words, then say where a test would go. Leave out the Q number and the device
+result, because the author never saw the case table.
+
+> Optional: no test checks that an expired coupon shows the "Expired" label. A widget test in `coupon_card_test.dart` under `when the coupon has expired` would catch it if it breaks.
+
 **Too long:**
 
 > `fromSelection(allSelected: true, anySelected: false)` is a contradiction, but the factory accepts it and quietly returns `full`. Since this is now the single shared entry point for tri-state resolution, it is worth guarding here rather than trusting each future caller. I checked both current callers and neither can produce the bad pair: one derives both flags from the same list, and the other always passes a non-empty list. So this is defensive, not a live bug.
@@ -86,8 +92,11 @@ Rules:
   judge, or repeat their comments. Leave a login out only when the user says to. The
   `@` notifies them, which is the point: their open comments still need an answer.
 - **Coverage** is a fact: "the commits after the approval at `abc1234`", "the full diff,
-  including the assembled prompts for the changed partials". In incremental mode, say
-  what happened to your earlier comments (fixed, still open).
+  including the assembled prompts for the changed partials". When step 2g ran, name the
+  source and what the PR leaves to others: "the diff against the 5 acceptance criteria
+  in sc-123; 2 are in Part 3". In incremental mode, say what happened to your earlier
+  comments (fixed, still open). When the device run ran, add "and ran its QA cases on a
+  device". The comments carry the failures, so don't list them here.
 - **The concern line** appears only when two or more comments share a cause, or a design
   issue is bigger than any one line. A forced theme is worse than none.
 - **What you didn't check** appears only when someone deciding whether to merge would

@@ -11,6 +11,8 @@
 #               "Left N inline comments."; findings may be [] when body is set),
 #       "findings": [ { "path": "lib/a.dart", "line": 42 | null,
 #                       "start_line": 40 (optional; a multi-line range ending at line),
+#                       "criterion": "sc-123" (body only, in place of path: an unmet
+#                                     acceptance criterion of that story or issue),
 #                       "placement": "line" | "file" | "body",
 #                       "severity": "critical" | "major" | "minor" | "suggestion",
 #                       "text": "..." } ] }
@@ -29,12 +31,14 @@
 # Output: review URL, then one row per finding: landed (line|file) or moved-to-body.
 set -euo pipefail
 
-usage() { sed -n '2,29p' "$0" >&2; exit 2; }
+usage() { sed -n '2,31p' "$0" >&2; exit 2; }
 [ $# -ge 1 ] || usage
 input="$1"; dry=""; [ "${2:-}" = "--dry-run" ] && dry=1
 [ -f "$input" ] || { echo "error: $input not found" >&2; exit 1; }
 jq -e '.pr and (((.findings // []) | length > 0) or ((.body // "") != ""))' "$input" >/dev/null \
   || { echo "error: $input needs .pr and a non-empty .findings or .body" >&2; exit 1; }
+jq -e '(.findings // []) | all(.path or (.placement == "body" and .criterion))' "$input" >/dev/null \
+  || { echo "error: every finding needs .path (or .criterion when placement is body)" >&2; exit 1; }
 
 pr=$(jq -r .pr "$input")
 repo=$(jq -r '.repo // empty' "$input")
@@ -71,16 +75,16 @@ compose_body() {  # $1: "outside the diff" entries, $2: comments that landed inl
 }
 
 body_block() {  # one "outside the diff" entry; a suggestion block can't apply here
-  jq -r '"**`\(.path)\(if .line then ":\(if .start_line then "\(.start_line)-" else "" end)\(.line)" else "" end)` — \(.severity // "issue")**\n\n\(.text | gsub("```suggestion"; "```"))\n"' <<<"$1"
+  jq -r '"**\(if .path then "`\(.path)\(if .line then ":\(if .start_line then "\(.start_line)-" else "" end)\(.line)" else "" end)`" else "Acceptance criterion, \(.criterion)" end) — \(.severity // "issue")**\n\n\(.text | gsub("```suggestion"; "```"))\n"' <<<"$1"
 }
 
 if [ -n "$dry" ]; then
   echo "repo: $repo  pr: $pr  event: $event  (dry run: nothing posted)"
-  jq -r '(.findings // [])[] | "\(.placement)\t\(.path):\(if .start_line then "\(.start_line)-" else "" end)\(.line // "-")\t\(.text | gsub("\n"; " ") | .[0:90])"' "$input"
+  jq -r '(.findings // [])[] | "\(.placement)\t\(.path // .criterion):\(if .start_line then "\(.start_line)-" else "" end)\(.line // "-")\t\(.text | gsub("\n"; " ") | .[0:90])"' "$input"
   echo "--- body, if every line/file comment lands:"
   n=$(jq '[(.findings // [])[] | select(.placement != "body")] | length' "$input")
   outside=""
-  while IFS= read -r f; do outside+="$(body_block "$f")"$'\n'; done \
+  while IFS= read -r f; do outside+="$(body_block "$f")"$'\n\n'; done \
     < <(jq -c '(.findings // [])[] | select(.placement == "body")' "$input")
   compose_body "$outside" "$n"
   exit 0
@@ -106,7 +110,7 @@ q_range='mutation($rid:ID!,$body:String!,$path:String!,$start:Int!,$line:Int!){a
 
 landed=0; outside=""; report=""
 while IFS= read -r f; do
-  placement=$(jq -r .placement <<<"$f"); path=$(jq -r .path <<<"$f")
+  placement=$(jq -r .placement <<<"$f"); path=$(jq -r '.path // .criterion' <<<"$f")
   line=$(jq -r '.line // empty' <<<"$f"); start=$(jq -r '.start_line // empty' <<<"$f")
   text=$(jq -r .text <<<"$f")
   loc="${start:+$start-}${line:--}"
@@ -124,7 +128,7 @@ while IFS= read -r f; do
   if [ -n "$thread" ]; then
     landed=$((landed + 1)); report+="landed ${placement}  $path:$loc"$'\n'
   else
-    outside+="$(body_block "$f")"$'\n'
+    outside+="$(body_block "$f")"$'\n\n'
     if [ "$placement" = "body" ]; then report+="body         $path:$loc"$'\n'
     else report+="MOVED-TO-BODY $path:$loc (GitHub rejected the $placement comment)"$'\n'; fi
   fi

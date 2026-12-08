@@ -46,14 +46,21 @@ design:                               # omit if the project has no design tool
   type: figma                         # reads adapters/design-<type>.md
   look_in: [pr_body, pr_comments, tracker]
   compare: [padding, gap, radius, text style, colors]
-tracker:                              # omit if design links never live in tickets
+tracker:                              # omit if there are no tickets; gives acceptance criteria and design links
   type: shortcut                      # reads adapters/tracker-<type>.md
-  story_id_pattern: '<regex matched against the branch name>'
+  story_id_pattern: '<regex matched against the branch name, then the PR title>'
 api_contract:                         # omit if none
   type: openapi
   url_from: CLAUDE.local.md           # or url_env: <VAR>, or url: <URL without credentials>
 comments: { rewrite_skill: <skill name, e.g. plain-english; omit for none> }
 large_pr: { lines: 800 }              # above this, read by risk and list the rest as Not checked
+qa:                                   # QA cases are written on every review; these keys add the rest
+  runs_dir: .claude/pr-review/runs    # each PR's cases and results, for the next review; must be gitignored
+  device:                             # used only with --qa-device; omit if there's no device runner
+    type: agent                       # reads adapters/device-<type>.md
+    agent: <agent type that runs cases on a device, e.g. maestro-qa-tester>
+    instructions:                     # project rules added, word for word, to every dispatch prompt
+      - '<e.g. use the account already signed in; never log out or clear app data>'
 ```
 
 A check command without `{files}` runs on the whole project. That's fine for fast
@@ -122,7 +129,9 @@ cancel). Then:
    scripts, CI workflows (`.github/workflows/*.yml`, `.gitlab-ci.yml`), and the
    pack's defaults. Prefer the exact commands CI runs, including wrappers (`fvm`, `pnpm`, `poetry run`).
 4. **Rule sources.** `CLAUDE.md`, `CLAUDE.local.md` (only for rules, never secrets),
-   `CONTRIBUTING.md`, `docs/*conventions*`, `.argus/codebase/{CONVENTIONS,ARCHITECTURE,TESTING}.md`,
+   `CONTRIBUTING.md`, `docs/*conventions*`, `.argus/codebase/{CONVENTIONS,ARCHITECTURE,TESTING,STRUCTURE}.md`,
+   docs that say where code goes (`docs/*structure*`, `docs/*architecture*`, a layout
+   section in the README: these give the placement rules, such as where shared code lives),
    `.cursor/rules/*`, `.github/copilot-instructions.md`, and the lint config
    (`analysis_options.yaml`, `.eslintrc*`, `ruff.toml`, `.golangci.yml`, `detekt.yml`,
    `.swiftlint.yml`). If a `.claude/commands/*review*.md` exists, read its checklists too.
@@ -139,13 +148,19 @@ cancel). Then:
 6. **Optional tools.** Design: Figma links in recent PR bodies (`gh pr list --state
    merged --limit 20 --json body`), or a connected Figma MCP. Tracker: connected MCP
    tools (`ToolSearch` "shortcut", "jira", "linear") and the ID pattern in branch names
-   (`git branch -r`). If `.claude/sprint-triage.yml` exists, reuse its tracker type and
-   `story_id_pattern`. Architecture agent: list agent types whose names contain
+   (`git branch -r`) and PR titles. If `.claude/sprint-triage.yml` exists, reuse its
+   tracker type and `story_id_pattern`. Fetch one recent story with K2 and show the
+   criteria it finds, so the user can confirm the adapter reads their tickets right. Architecture agent: list agent types whose names contain
    "architect" or "reviewer", and ask whether to use one. Second opinion: check which of
    `claude`, `codex`, and `cursor-agent` are installed and logged in
    (adapters/second-opinion.md), and ask which one to use by default, or none.
    API contract: an OpenAPI/Swagger URL in the docs or env vars. If it has credentials,
-   store only where to find it.
+   store only where to find it. Device QA: list agent types whose names or descriptions
+   mention a device, QA, Maestro, Patrol, Appium, Detox, or Playwright, and ask whether
+   to use one. Then draft `qa.device.instructions` from what the project docs say about
+   devices, test accounts, test data, and proof of work (`CLAUDE.md`, `CLAUDE.local.md`,
+   the agent's own file). Add that it must post and attach nothing. Check that
+   `qa.runs_dir` is gitignored; if it isn't, say so and suggest the ignore line.
 7. **Confirm and write.** Show the YAML and the rules file, and say whether the paths
    are gitignored. Write them only after the user agrees. Then run the health check in SKILL.md.
 
@@ -162,6 +177,12 @@ cancel). Then:
     edit only when that pack has no line for the same bug.
   - A finding that depended on a kind of input missing from "Walkthrough inputs":
     propose adding it.
+  - A finding, yours or another reviewer's, that cites a project doc missing from
+    `rule_sources`: propose adding the doc and rebuilding the rules from it.
+  - Another reviewer's finding the review missed: name the step that should have caught
+    it (a failure mode, the timing table, a rule, a doc check). Propose a rule when it's
+    a project convention, and a pack or review-guide line when it's a bug class any
+    project can have.
   - In incremental mode, the author's replies to your earlier threads: a thread declined
     with a reason the user agrees with becomes a "Don't flag" entry, and a fixed thread
     whose kind keeps coming back becomes a rule. A stack bug goes in the pack's failure

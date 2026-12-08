@@ -1,7 +1,7 @@
 # Adapter: second-opinion reviewer
 
 Another AI coding CLI reviews the same diff independently, read-only, and its report joins
-the candidates in step 2g. `scripts/second_opinion.sh` runs it the same way for every
+the candidates in step 2h. `scripts/second_opinion.sh` runs it the same way for every
 tool: it inlines the diff in the prompt (so no reviewer needs a shell), runs the tool in a
 throwaway worktree at HEAD, stops it after a timeout, and checks afterward that the
 worktree is unchanged. The user's checkout is never the reviewer's working directory.
@@ -37,7 +37,7 @@ which runs in the throwaway worktree, for example:
   folder for this run only; it allows no commands. Never pass `--force` or `--yolo`, which do.
 - `codex exec` writes its final message with `--output-last-message`, and its progress
   log goes to a file the script shows only on failure.
-- A run takes minutes. Start it in the background right after step 2c and collect it in 2g.
+- A run takes minutes. Start it in the background right after step 2c and collect it in 2h.
 - Exit 4 means the tool wrote to its worktree despite read-only mode. The user's checkout
   is untouched, but say so, and treat the report with suspicion.
 

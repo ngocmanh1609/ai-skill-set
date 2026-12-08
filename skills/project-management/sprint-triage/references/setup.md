@@ -32,8 +32,8 @@ tracker:
   team: { id: <team id>, name: <team name> }
   sprint_name_hint: Sprint
   states:                        # semantic state -> this tracker's state
-    backlog:     { id: <id>, name: Backlog }
-    ready:       { id: <id>, name: To Do }
+    backlog:     { id: <id>, name: Backlog }   # not ready to develop yet
+    ready:       { id: <id>, name: To Do }     # ready to start
     in_progress: { id: <id>, name: In Progress }
     in_review:   { id: <id>, name: In Review }
     qa:          { id: <id>, name: Ready for QA }
@@ -44,12 +44,6 @@ tracker:
   story_id_pattern: '[Ss][Cc]-[0-9]+'
   tools: {}                      # only for adapters that discover tool names at setup (Jira)
 
-code_host:
-  type: github                   # reads adapters/host-<type>.md
-  repo: <owner/repo>
-  related_repos:                 # other repos stories depend on
-    - { repo: <owner/repo>, holds: <what, e.g. 'specs in docs/specs/*.md'> }
-
 team:
   members:                       # the people owners are suggested from
     - name: <display name>
@@ -57,7 +51,7 @@ team:
       tracker_id: <user id in the tracker>
       mention: <mention handle, if the tracker uses one>
       git_emails: [<every email they commit with, including GitHub/GitLab noreply ones>]
-      capacity: 1.0              # share of a normal sprint; the lead is usually lower
+      capacity: 1.0              # usual share of a sprint; only a hint, availability is asked every run
       role: <optional, e.g. lead>
       is_user: <true for the person running the skill>
   others:                        # recognised in git history, but not suggested as owners
@@ -82,7 +76,7 @@ readiness:
 reports_dir: ~/.claude/sprint-triage/reports/<project>
 ```
 
-Keep the semantic state names exactly as shown. Load weights and readiness rules refer to them.
+Keep the semantic state names exactly as shown. The readiness and load rules refer to them.
 
 ## Setup flow (no config yet)
 
@@ -92,16 +86,17 @@ to create it now (options: create it now / cancel). Then:
 1. **Detect the tools.**
    - Tracker: which MCP tools are loaded or findable with `ToolSearch` ("shortcut", "jira",
      "atlassian", "linear"). Check `CLAUDE.md` / `CLAUDE.local.md` for mentions too.
-   - Code host: `git remote get-url origin` (github.com, gitlab.*, or another host), then
-     `gh auth status` or `glab auth status`.
-   - Ask the user to confirm tracker and code host (`AskUserQuestion`, with the detected
-     one marked "Recommended").
-   - If `adapters/tracker-<type>.md` or `adapters/host-<type>.md` doesn't exist, say so.
+   - Ask the user to confirm the tracker (`AskUserQuestion`, with the detected one marked
+     "Recommended").
+   - If `adapters/tracker-<type>.md` doesn't exist, say so.
      Offer to write one from `adapters/_contract.md`, and stop setup until it exists.
      Without it the skill would be guessing at tool behavior.
 2. **Discover the tracker** with the adapter's T8 operations: list teams or projects and
    ask which one. Read the workflow states and pre-map them to the semantic states by
-   name. Ask only about the states that don't match clearly.
+   name. Ask only about the states that don't match clearly. Map by meaning, not by label:
+   `backlog` is the column for stories not ready to develop yet, and `ready` is the column
+   for stories ready to start (To Do in Shortcut; Selected for Development or To Do in
+   Jira; Todo in Linear). A run checks these two columns by default.
 3. **Build the team.**
    - Take the tracker team's members, plus recent git authors:
      `git -C <root> log --since="180 days ago" --format='%an <%ae>' | sort | uniq -c | sort -rn`.
@@ -124,10 +119,10 @@ to create it now (options: create it now / cancel). Then:
 ## Health check (every run)
 
 Before triage, check these quickly, and stop with a specific message if any fail:
-- The config exists and has `tracker.type`, `code_host.type`, `tracker.states` (all six
-  semantic states), and at least one `team.members` entry.
-- `adapters/tracker-<type>.md` and `adapters/host-<type>.md` exist.
-- The tracker answers a cheap read (the adapter's connected check), and the code host is logged in (H3).
+- The config exists and has `tracker.type`, `tracker.states` (all six semantic states), and
+  at least one `team.members` entry.
+- `adapters/tracker-<type>.md` exists.
+- The tracker answers a cheap read (the adapter's connected check).
 
 ## Keeping the config current
 

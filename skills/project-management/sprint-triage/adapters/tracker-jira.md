@@ -27,8 +27,9 @@ or `sprint in futureSprints()` (next), then read the sprint name and dates from 
 issues' sprint field. With board access, the Agile API lists sprints for
 `tracker.board_id` directly.
 
-**T2 List sprint stories:** JQL, e.g. `project = MOB AND sprint = <sprint id> AND status in ("Backlog","To Do")`.
+**T2 List sprint stories:** JQL, e.g. `project = MOB AND sprint = <sprint id> AND status in ("Backlog","To Do") ORDER BY Rank ASC`.
 Request only the fields you need: `summary, status, assignee, issuetype, labels, priority`, plus the story-points field.
+Rank is the board's top-to-bottom order, so keep that order within each status.
 
 **T3 Get story:** get the issue with `description, comment, issuelinks, assignee, status,
 priority, labels, <story points field>`. The description and comments may come back as
@@ -52,11 +53,8 @@ IDs with the account lookup tool during setup, not while posting.
 
 **T7 Story URL:** `https://<tracker.site>/browse/<ISSUE-KEY>`
 
-**T9 When a story joined the sprint:**
-- Created after a date: JQL `project = <tracker.project> AND sprint = <sprint id> AND created >= "<YYYY-MM-DD>"`.
-- Moved in later: read the issue's changelog (`expand=changelog`). Find the entry where the
-  `Sprint` field's new value includes this sprint, and take its `created` time.
-  Changelogs are long, so only check the few candidates the JQL can't place.
+**T9 Past related work:** JQL: `project = <tracker.project> AND statusCategory = Done AND text ~ "<keyword>"`,
+or the epic's child issues. Read each issue's assignee.
 
 **T8 Setup discovery:** visible projects → pick `tracker.project`; boards for the project →
 `tracker.board_id`; statuses for the project's workflow → map to semantic states; users
